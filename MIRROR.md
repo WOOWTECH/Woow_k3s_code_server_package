@@ -77,19 +77,20 @@ works or that external MCP OAuth/service authorization is configured.
 Latest acceptance documentation includes the published bzip2 images, the 2026-11-29
 Podman/HA store receipts, known Codex/client failures and explicitly untested paths.
 See [the shared acceptance record](image/docs/research/code-server-agent-connect-acceptance-20261126.md).
-The documentation source is Gitea [PR #849](https://git-prod.woowtech.io/woow-paas/paas-odoo-ci/pulls/849);
-this sync PR remains draft until that source is merged and its provenance is refreshed.
+The documentation source is merged Gitea [PR #849](https://git-prod.woowtech.io/woow-paas/paas-odoo-ci/pulls/849),
+commit `c556b23d7cde6598234172ac5e122ace48dda15b`; the generated provenance below
+uses this merged source. The approved runtime image remains unchanged.
 
 <!-- BEGIN GENERATED: scripts/sync-from-gitea.sh -->
 | Mirror path | Source repository | Source path | Commit |
 |---|---|---|---|
 | `chart/` | `woow-paas/woow-paas-charts` | `charts/code-server/` | `e0ca56880cddae30ad458316fc13474438bb0860` |
 | `validation/shared/omnigent-host/` | `woow-paas/woow-paas-charts` | `shared/omnigent-host/` | `e0ca56880cddae30ad458316fc13474438bb0860` |
-| `image/` | `woow-paas/paas-odoo-ci` | `code-server/` | `1ca8b148b1c2908f41375613b2a1b7432b5d355f` |
+| `image/` | `woow-paas/paas-odoo-ci` | `code-server/` | `c556b23d7cde6598234172ac5e122ace48dda15b` |
 
 Base image (podman package, consumed by digest): `ghcr.io/woowtech/woow-code-server-amd64:4.139.1-8@sha256:fe8b6a0f1b90863cb784cc8a4d69ba33783ee7b87d6322bf975a59511905370d`
 
-Chart `0.1.12` / appVersion `4.139.1` — synced 2026-11-29 10:02 UTC.
+Chart `0.1.12` / appVersion `4.139.1` — synced 2026-11-29 10:08 UTC.
 <!-- END GENERATED -->
 
 ## Where each piece comes from
