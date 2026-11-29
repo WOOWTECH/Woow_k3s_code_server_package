@@ -85,11 +85,11 @@ this sync PR remains draft until that source is merged and its provenance is ref
 |---|---|---|---|
 | `chart/` | `woow-paas/woow-paas-charts` | `charts/code-server/` | `e0ca56880cddae30ad458316fc13474438bb0860` |
 | `validation/shared/omnigent-host/` | `woow-paas/woow-paas-charts` | `shared/omnigent-host/` | `e0ca56880cddae30ad458316fc13474438bb0860` |
-| `image/` | `woow-paas/paas-odoo-ci` | `code-server/` | `8634d6903097ac45f47f80f00c779bb55bf243eb` |
+| `image/` | `woow-paas/paas-odoo-ci` | `code-server/` | `1ca8b148b1c2908f41375613b2a1b7432b5d355f` |
 
 Base image (podman package, consumed by digest): `ghcr.io/woowtech/woow-code-server-amd64:4.139.1-8@sha256:fe8b6a0f1b90863cb784cc8a4d69ba33783ee7b87d6322bf975a59511905370d`
 
-Chart `0.1.12` / appVersion `4.139.1` — synced 2026-11-29 09:55 UTC.
+Chart `0.1.12` / appVersion `4.139.1` — synced 2026-11-29 10:02 UTC.
 <!-- END GENERATED -->
 
 ## Where each piece comes from
