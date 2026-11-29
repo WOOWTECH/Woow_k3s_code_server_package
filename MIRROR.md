@@ -24,36 +24,41 @@ editing the mirrored chart or accessing Gitea during CI.
 
 ## Current sync
 
-Published PaaS image: `jcr-prod.woowtech.io/woow-paas-docker-local/code-server:20261127.2035@sha256:4dabc680dd93ef2be1aeb366825faef93eb85ecf6966f8b7f5d1bb290f107dce`.
+Published PaaS image: `jcr-prod.woowtech.io/woow-paas-docker-local/code-server:20261129.0523@sha256:d6701dba2d830cb1f53ca475ce465ea6d8a7569ccbc8b9f69a7bd89e1a2fb39b`.
 
-Gitea source PR [#805](https://git-prod.woowtech.io/woow-paas/paas-odoo-ci/pulls/805)
-is merged (merge commit `5faafd1e8171`). The image upgrades Agent Connect: both
-connector extensions are at 0.2.0 and the bundled Paseo runtime is
-`0.17.5-r4-2b20ef5fac0a`, on the unchanged Podman 4.139.1-8 base below. On an
-existing volume, a legacy Paseo 0.11.2 daemon is upgraded in place and keeps its
-server identity and paired browsers.
+Gitea source PR [#839](https://git-prod.woowtech.io/woow-paas/paas-odoo-ci/pulls/839)
+is merged (merge commit `26fa31c3fd6e`). It adds `bzip2` to the image: Paseo's
+local speech models (dictation and voice mode) are `.tar.bz2` archives, and GNU
+tar needs the `bzip2` program to unpack them. The base ships only libbz2, so on
+`20261127.2035` every model download failed with `tar exited with code 2` and
+the archive stayed on the data volume. Everything else equals `20261127.2035`:
+connector extensions 0.2.0 and Paseo runtime `0.17.5-r4-2b20ef5fac0a` on the
+unchanged Podman 4.139.1-8 base below. The build unpacks a test `.tar.bz2`, and
+"Verify built image" repeats the round trip as `coder`.
 
-Gitea Actions build [50809](https://git-prod.woowtech.io/woow-paas/paas-odoo-ci/actions/runs/50809)
-built the merge commit and passed the actual built-image gates. Its candidate
-digest equals the one from build 50750 of the same source tree. That digest was
-verified with chart 0.1.12 on an owned k3s fixture before approval, and the same
-checks passed again on the build 50809 candidate:
+Gitea Actions build [51700](https://git-prod.woowtech.io/woow-paas/paas-odoo-ci/actions/runs/51700)
+built the merge commit. Its digest equals candidate build
+[51666](https://git-prod.woowtech.io/woow-paas/paas-odoo-ci/actions/runs/51666)
+from the PR head, which was checked on an owned k3s fixture with chart 0.1.12:
 
-- A fresh install, and an image-only change from `20261110.1622` on the same
-  PVCs (what a platform Redeploy with a new tag does), each passed the 47-case
-  core suite against the Paseo, Woowtech and Apporo web clients, the native
-  panel through the cookie proxy, and the persistence cases: pod deletion,
-  rollout restart, disabled across a restart, and re-enabled with the same
-  identity.
-- On the upgrade, the legacy daemon paired with the official client came back
-  at 0.17.5 under the connector service with the same server ID and keypair.
-  The paired browser reconnected without a new offer, and marker files on both
-  volumes were unchanged.
+- On `20261127.2035` the default English dictation model (482 MB archive)
+  downloaded and failed to unpack.
+- Switching the same PVCs to the candidate reused that archive, unpacked it
+  (662 MB) and removed it, with no new errors.
+- In the official client's host Voice settings, SenseVoice (dictation and voice
+  mode listening) and Kokoro (Chinese and English) downloaded and unpacked in
+  under a minute, and the daemon stored the choice. A daemon restart did not
+  download again; the speech worker starts only when used.
 
-Approval #821 and promotion
-[50820](https://git-prod.woowtech.io/woow-paas/paas-odoo-ci/actions/runs/50820)
-completed. Promotion retags the candidate in the registry without rebuilding;
-the canonical manifest equals the tested candidate.
+Approval #841 and promotion
+[51704](https://git-prod.woowtech.io/woow-paas/paas-odoo-ci/actions/runs/51704)
+completed. Promotion retags the candidate in the registry without rebuilding.
+
+The previous image `20261127.2035@sha256:4dabc680dd93ef2be1aeb366825faef93eb85ecf6966f8b7f5d1bb290f107dce`
+(PR #805, approval #821, promotion 50820) upgraded Agent Connect to 0.2.0 and
+Paseo 0.17.5; a fresh install and an image-only change from `20261110.1622` on
+the same PVCs each passed the 47-case core suite against the Paseo, Woowtech and
+Apporo web clients, the native panel and the persistence cases.
 
 Chart 0.1.12 remains unchanged. It adds a code-server-only `securityContext`
 override, preserving the init container, cookie proxy and pod policies. Gitea
@@ -72,13 +77,13 @@ works or that external MCP OAuth/service authorization is configured.
 <!-- BEGIN GENERATED: scripts/sync-from-gitea.sh -->
 | Mirror path | Source repository | Source path | Commit |
 |---|---|---|---|
-| `chart/` | `woow-paas/woow-paas-charts` | `charts/code-server/` | `e697593939911b904ec060c2ca9b800b092cf102` |
-| `validation/shared/omnigent-host/` | `woow-paas/woow-paas-charts` | `shared/omnigent-host/` | `e697593939911b904ec060c2ca9b800b092cf102` |
-| `image/` | `woow-paas/paas-odoo-ci` | `code-server/` | `5faafd1e8171089eddf45b7a5201ca22612b0a64` |
+| `chart/` | `woow-paas/woow-paas-charts` | `charts/code-server/` | `e0ca56880cddae30ad458316fc13474438bb0860` |
+| `validation/shared/omnigent-host/` | `woow-paas/woow-paas-charts` | `shared/omnigent-host/` | `e0ca56880cddae30ad458316fc13474438bb0860` |
+| `image/` | `woow-paas/paas-odoo-ci` | `code-server/` | `26fa31c3fd6e116303ca0f2a38e39f663bf9fbe4` |
 
 Base image (podman package, consumed by digest): `ghcr.io/woowtech/woow-code-server-amd64:4.139.1-8@sha256:fe8b6a0f1b90863cb784cc8a4d69ba33783ee7b87d6322bf975a59511905370d`
 
-Chart `0.1.12` / appVersion `4.139.1` — synced 2026-11-27 20:50 UTC.
+Chart `0.1.12` / appVersion `4.139.1` — synced 2026-11-29 05:27 UTC.
 <!-- END GENERATED -->
 
 ## Where each piece comes from

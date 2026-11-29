@@ -371,8 +371,15 @@ RUN chmod +x /usr/local/bin/woow-connectors /usr/local/bin/woow-connectors-servi
  && /opt/omnigent/tools/omnigent/bin/python /opt/patches/tests/omnigent-reminder-patch.test.py \
  && chmod -R a+rX /opt/woow-connectors /opt/omnigent
 # Digest-pinned bases can predate system bubblewrap. Do not use an unrestricted sandbox.
-RUN apt-get update && apt-get install -y --no-install-recommends bubblewrap \
+# bzip2: Paseo's local speech models (dictation, voice mode) are .tar.bz2 archives and GNU
+# tar runs the standalone `bzip2` program for them. The base ships only libbz2, so every
+# model download failed with "tar exited with code 2" and the archive stayed on pi-data.
+# The probe unpacks a real .tar.bz2 so a base change that drops it fails the build.
+RUN apt-get update && apt-get install -y --no-install-recommends bubblewrap bzip2 \
  && rm -rf /var/lib/apt/lists/* \
+ && probe="$(mktemp -d)" && echo ok > "${probe}/f" \
+ && tar -cjf "${probe}/f.tar.bz2" -C "${probe}" f && rm "${probe}/f" \
+ && tar -xjf "${probe}/f.tar.bz2" -C "${probe}" && grep -qx ok "${probe}/f" && rm -rf "${probe}" \
  && chmod 0755 /usr/local/bin/woow-codex /usr/local/bin/codex-code /opt/woow-agent-tools/sandbox-bin/bwrap \
  && rm -f /usr/local/bin/codex && ln -s /usr/local/bin/woow-codex /usr/local/bin/codex \
  && sh -n /usr/local/bin/woow-codex && bash -n /opt/woow-agent-tools/sandbox-bin/bwrap \
