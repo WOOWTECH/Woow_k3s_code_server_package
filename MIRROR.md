@@ -74,11 +74,13 @@ for the host AppArmor/seccomp profiles needed where nested user namespaces are
 restricted; image publication does not prove an unmodified HA Supervisor profile
 works or that external MCP OAuth/service authorization is configured.
 
-Latest acceptance documentation includes the published bzip2 images, the 2026-11-29
-Podman/HA store receipts, known Codex/client failures and explicitly untested paths.
-See [the shared acceptance record](image/docs/research/code-server-agent-connect-acceptance-20261126.md).
-The documentation source is merged Gitea [PR #849](https://git-prod.woowtech.io/woow-paas/paas-odoo-ci/pulls/849),
-commit `c556b23d7cde6598234172ac5e122ace48dda15b`; the generated provenance below
+Latest acceptance documentation records the 2026-11-30 platform .48 deployment,
+the aligned Code Server template and services 12/408 following the template again.
+Their targets, pods, PVCs and Helm revisions stayed unchanged during the policy change.
+The earlier Podman/HA store receipts, Codex/client failures and untested paths remain;
+real-microphone acceptance is deferred. See [the shared acceptance record](image/docs/research/code-server-agent-connect-acceptance-20261126.md).
+The documentation source is merged Gitea [PR #866](https://git-prod.woowtech.io/woow-paas/paas-odoo-ci/pulls/866),
+commit `c45800c688218fa4e8c658611644dda98827e35e`; the generated provenance below
 uses this merged source. The approved runtime image remains unchanged.
 
 <!-- BEGIN GENERATED: scripts/sync-from-gitea.sh -->
@@ -86,11 +88,11 @@ uses this merged source. The approved runtime image remains unchanged.
 |---|---|---|---|
 | `chart/` | `woow-paas/woow-paas-charts` | `charts/code-server/` | `e0ca56880cddae30ad458316fc13474438bb0860` |
 | `validation/shared/omnigent-host/` | `woow-paas/woow-paas-charts` | `shared/omnigent-host/` | `e0ca56880cddae30ad458316fc13474438bb0860` |
-| `image/` | `woow-paas/paas-odoo-ci` | `code-server/` | `c556b23d7cde6598234172ac5e122ace48dda15b` |
+| `image/` | `woow-paas/paas-odoo-ci` | `code-server/` | `c45800c688218fa4e8c658611644dda98827e35e` |
 
 Base image (podman package, consumed by digest): `ghcr.io/woowtech/woow-code-server-amd64:4.139.1-8@sha256:fe8b6a0f1b90863cb784cc8a4d69ba33783ee7b87d6322bf975a59511905370d`
 
-Chart `0.1.12` / appVersion `4.139.1` — synced 2026-11-29 10:08 UTC.
+Chart `0.1.12` / appVersion `4.139.1` — synced 2026-11-30 13:19 UTC.
 <!-- END GENERATED -->
 
 ## Where each piece comes from
