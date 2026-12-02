@@ -60,7 +60,11 @@ Paseo 0.17.5; a fresh install and an image-only change from `20261110.1622` on
 the same PVCs each passed the 47-case core suite against the Paseo, Woowtech and
 Apporo web clients, the native panel and the persistence cases.
 
-Chart 0.1.12 remains unchanged. It adds a code-server-only `securityContext`
+Chart 0.1.13 replaces the stale contract-version labels with a link to this
+repository's root `PARITY_CONTRACT.md` (Gitea [PR #361](https://git-prod.woowtech.io/woow-paas/woow-paas-charts/pulls/361)).
+Its workload settings, application version and image defaults are unchanged.
+
+The preceding chart 0.1.12 added a code-server-only `securityContext`
 override, preserving the init container, cookie proxy and pod policies. Gitea
 PR #332 is merged; publication run 40266 verified the chart in both Gitea Helm
 and OCI registries. The chart OCI digest is
@@ -86,13 +90,13 @@ uses this merged source. The approved runtime image remains unchanged.
 <!-- BEGIN GENERATED: scripts/sync-from-gitea.sh -->
 | Mirror path | Source repository | Source path | Commit |
 |---|---|---|---|
-| `chart/` | `woow-paas/woow-paas-charts` | `charts/code-server/` | `e0ca56880cddae30ad458316fc13474438bb0860` |
-| `validation/shared/omnigent-host/` | `woow-paas/woow-paas-charts` | `shared/omnigent-host/` | `e0ca56880cddae30ad458316fc13474438bb0860` |
+| `chart/` | `woow-paas/woow-paas-charts` | `charts/code-server/` | `1fbbe43609d28dac7fe610bd2389b39e57aae363` |
+| `validation/shared/omnigent-host/` | `woow-paas/woow-paas-charts` | `shared/omnigent-host/` | `1fbbe43609d28dac7fe610bd2389b39e57aae363` |
 | `image/` | `woow-paas/paas-odoo-ci` | `code-server/` | `c45800c688218fa4e8c658611644dda98827e35e` |
 
 Base image (podman package, consumed by digest): `ghcr.io/woowtech/woow-code-server-amd64:4.139.1-8@sha256:fe8b6a0f1b90863cb784cc8a4d69ba33783ee7b87d6322bf975a59511905370d`
 
-Chart `0.1.12` / appVersion `4.139.1` — synced 2026-11-30 13:19 UTC.
+Chart `0.1.13` / appVersion `4.139.1` — synced 2026-12-02 05:34 UTC.
 <!-- END GENERATED -->
 
 ## Where each piece comes from

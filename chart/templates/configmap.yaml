@@ -5,7 +5,9 @@ metadata:
   labels:
     {{- include "code-server.labels" . | nindent 4 }}
 data:
-  # Required VS Code settings (PARITY_CONTRACT 1.1 §2.5), merged into the IDE
+  # Required VS Code settings (PARITY_CONTRACT.md §2.5):
+  # https://github.com/WOOWTECH/Woow_k3s_code_server_package/blob/main/PARITY_CONTRACT.md
+  # Merged into the IDE
   # user settings.json on every start by the pi-seed init container.
   # chat.disableAIFeatures (PaaS): the image drops the built-in GitHub Copilot
   # Chat extension; this hides VS Code's core chat view, which would otherwise
