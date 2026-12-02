@@ -13,10 +13,11 @@ description: |
   chart Secret and restarts the pod. code-server has no username and no
   in-app password change, so the platform is the only authority.
 
-  Built in (WOOWTECH code-server PARITY_CONTRACT 1.1 baseline): pi 0.99.1 +
-  pi-acp in the ACP chat sidebar and on the terminal PATH; Claude Code
-  2.1.285 as the sidebar's second agent (claude-agent-acp), on the terminal
-  PATH and as the official extension. PaaS additions on top of the baseline
+  Shared agent baseline:
+  https://github.com/WOOWTECH/Woow_k3s_code_server_package/blob/main/PARITY_CONTRACT.md
+  Pi with pi-acp, Claude Code with claude-agent-acp, and Codex with codex-acp
+  are available in the ACP chat sidebar and on the terminal PATH; Claude Code
+  also has its official extension. PaaS additions on top of the baseline
   (paas-odoo-ci code-server/ image layer): zh-TW language pack, runtime
   extensions persisted on the volume, the omnigent CLI, optional API keys
   and a Git token from the platform.
@@ -103,12 +104,13 @@ type: application
 #         (/proc/1/environ) and recommend LiteLLM virtual keys; why a start-up stub cannot
 #         hide the password in a single-uid container (charts#221 tracks the auth move).
 #         The upgrade restarts the pod once (checksum/settings). No image change.
+# 0.1.13: Link the shared agent baseline to PARITY_CONTRACT.md without freezing its version.
 # 0.1.12: Optional code-server-only securityContext override; preserve init/proxy policy.
 # 0.1.11: Pass shared-tool inheritance to the image-scoped Omnigent connector kit.
 #         Requires the paired Paseo/Omnigent connector image.
 # 0.1.10: Codex ACP, persistent CODEX_HOME and shared deployment-local skills/MCP.
 #         Requires the paired three-agent image; do not upgrade only the chart.
-version: 0.1.12
+version: 0.1.13
 appVersion: "4.139.1"
 keywords: [codex, paas, code-server, vscode, ide, pi-agent, claude-code, omnigent, cloud-service]
 maintainers:

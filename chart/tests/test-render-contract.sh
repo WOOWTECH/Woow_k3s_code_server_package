@@ -4,7 +4,7 @@
 # (platform pin / existingSecret / lookup-once); a password change never changes
 # the pod template (helm_secret reset path); optional keys are optional env from
 # the Secret and restart the pod via a checksum; pi + Claude Code wiring
-# (contract 1.1); --trusted-origins takes the HOST of the public URL; internet-
+# (PARITY_CONTRACT.md); --trusted-origins takes the HOST of the public URL; internet-
 # only egress by default; non-root; RWO+Recreate; release-prefixed names.
 # 0.1.2: the IDE keeps the WHOLE plan (the Omnigent host runs inside it, no
 # sidecar, no split); HOME state on the pi volume + size-limited ~/.cache;
@@ -96,7 +96,8 @@ OR="$($HELM template t "$CHART_DIR" --set auth.openrouterApiKey=or-x | yq 'selec
 [ "$OR" = "https://openrouter.ai/api" ] || fail "OpenRouter key alone must route Claude Code through OpenRouter"
 $HELM template t "$CHART_DIR" --set auth.openrouterApiKey=or-x --set auth.anthropicApiKey=sk-x | yq 'select(.kind=="Deployment") | .spec.template.spec.containers[0].env[] | select(.name=="ANTHROPIC_BASE_URL") | .name' | grep -q . && fail "an Anthropic key must win over the OpenRouter route"
 
-# pi + Claude Code (PARITY_CONTRACT 1.1)
+# Shared agent settings (PARITY_CONTRACT.md):
+# https://github.com/WOOWTECH/Woow_k3s_code_server_package/blob/main/PARITY_CONTRACT.md
 [ "$(env_of CLAUDE_CONFIG_DIR .value)" = "/data/pi-agent/claude" ] || fail "CLAUDE_CONFIG_DIR must be /data/pi-agent/claude"
 [ "$(env_of DISABLE_AUTOUPDATER .value)" = "1" ] || fail "DISABLE_AUTOUPDATER must be 1"
 [ "$(env_of PI_CODING_AGENT_DIR .value)" = "/data/pi-agent" ] || fail "PI_CODING_AGENT_DIR must be /data/pi-agent"
