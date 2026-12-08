@@ -1,8 +1,8 @@
 # code-server — PaaS cloud-service image (browser VS Code + Pi + Claude Code + Codex).
 #
 # Thin derivative of the WOOWTECH podman image (WOOWTECH/Woow_podman_code_server_package,
-# PARITY_CONTRACT 1.3: code-server 4.139.1, pi 0.99.1 + pi-acp 0.0.34, Claude Code
-# 2.1.285 + claude-agent-acp 0.84.0, ACP Client 0.2.0 + the Claude Code extension).
+# PARITY_CONTRACT 1.4: code-server 4.139.1, pi 1.7.0 + pi-acp 0.0.35, Claude Code
+# 2.1.331 + claude-agent-acp 0.114.0, Codex 0.172.0 + codex-acp 2.12.1).
 # Upstream is consumed AS-IS by digest; this layer only adds what the PaaS needs:
 #   1. the pinned extensions move to code-server's BUILT-IN extensions dir, because the
 #      chart mounts the tenant volume over the user extensions dir (so extensions the
@@ -49,7 +49,8 @@
 #
 # The workflow overrides BASE with the JCR mirror of the same digest (the cluster's
 # ghcr connections are throttled); bump = change the tag AND the digest together.
-ARG BASE=ghcr.io/woowtech/woow-code-server-amd64:4.139.1-8@sha256:fe8b6a0f1b90863cb784cc8a4d69ba33783ee7b87d6322bf975a59511905370d
+# 4.139.1-12 = podman PR #32 (merge 86b06b6), OCI index digest posted on k3s PR #18.
+ARG BASE=ghcr.io/woowtech/woow-code-server-amd64:4.139.1-12@sha256:1984a1ad1a491d6b304180b5f2bcf46fb089c846a67042dd75f3969ddfa66333
 FROM docker.io/library/node:22.23.2-bookworm-slim AS connector-vsix
 WORKDIR /build/extensions
 RUN apt-get update && apt-get install -y --no-install-recommends python3 && rm -rf /var/lib/apt/lists/*
@@ -59,7 +60,7 @@ RUN npm ci --ignore-scripts --no-audit --no-fund && npm run package
 FROM ${BASE}
 
 ARG ACP_CLIENT_VERSION=0.2.0
-ARG CLAUDE_CODE_EXTENSION_VERSION=2.1.285
+ARG CLAUDE_CODE_EXTENSION_VERSION=2.1.331
 ARG LANGUAGE_PACK_VERSION=1.131.0
 ARG UV_VERSION=0.13.7
 ARG UV_SHA256=c5221ff41b7892bfc223543883600125f6a47fe845093e0f5bdff4f359196d83
@@ -70,6 +71,11 @@ ARG PYTHON_VERSION=3.12.16
 ARG TMUX_VERSION=3.5a-3
 
 USER root
+
+# Fail before installing the PaaS overlay if the base is not the contract 1.4
+# one. pi and pi-acp must come from the shared lockfile.
+RUN test "$(pi --version)" = 1.7.0 \
+ && test "$(node -p 'require("/opt/woow-pi/node_modules/pi-acp/package.json").version')" = 0.0.35
 
 # Explicit, backed-up GPT-6 gateway migration; never runs on startup.
 COPY patches/configure-pi-responses.mjs /opt/woow-agent-tools/configure-pi-responses.mjs
