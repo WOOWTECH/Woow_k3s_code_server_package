@@ -16,8 +16,8 @@ SHARED_SOURCES = {
     "patch-claude-strict-resume.py": "5636382ae32b644bc9058a65fc82c125da987647d956f2776860b231df895827",
     "claude_strict_resume.py": "91fd87dc1333eb8de22bd291d38e2682db191fef47e668e8be1aab4e22731073",
     "native_strict_bootstrap.py": "16b75a3b1828545e5829c8f87c2e11b892017a1f60025ed33976c880eb004ff6",
-    "pi_strict_resume.py": "9ea9bb12498fa0a24e599394179928ad5cae2aecd5e38828a5e5d6c91844ba58",
-    "pi_strict_launcher.mjs": "07fb97cfa135dc70a3c2c818e717497939db0f4f979b66357fd11444214a8b56",
+    "pi_strict_resume.py": "d670189e8c4711bdfa93ac84a488ff145f3a9ace7d4c3e1016ac25cedd937f3b",
+    "pi_strict_launcher.mjs": "14647107c5801390b5af19dc4a4266b402e7d6784ff261a63270e18129d688fa",
     "native_resume.py": "1efe62abf4a3472731d03e5df3c61b4a58ad8dd070212c742b46d916be769ba3",
     "codex_strict_resume.py": "d8c4f62350e314345bfb11ae30beafc1adb470acb9b1d8be140a42701cd1fda8",
 }
