@@ -79,13 +79,13 @@ The documentation source is merged Gitea [PR #866](https://git-prod.woowtech.io/
 <!-- BEGIN GENERATED: scripts/sync-from-gitea.sh -->
 | Mirror path | Source repository | Source path | Commit |
 |---|---|---|---|
-| `chart/` | `woow-paas/woow-paas-charts` | `charts/code-server/` | `db8ce5e71c8d0df7670b18e80da4317380dd65e7` |
-| `validation/shared/omnigent-host/` | `woow-paas/woow-paas-charts` | `shared/omnigent-host/` | `db8ce5e71c8d0df7670b18e80da4317380dd65e7` |
-| `image/` | `woow-paas/paas-odoo-ci` | `code-server/` | `5dd8ee6e222e8534d26971406f791b2f89ecf18f` |
+| `chart/` | `woow-paas/woow-paas-charts` | `charts/code-server/` | `0837ac0502531e19eb21880b22307c32e9a7271a` |
+| `validation/shared/omnigent-host/` | `woow-paas/woow-paas-charts` | `shared/omnigent-host/` | `0837ac0502531e19eb21880b22307c32e9a7271a` |
+| `image/` | `woow-paas/paas-odoo-ci` | `code-server/` | `65d1edd0e8f1b0a817eeda6545886e7ee0ca0758` |
 
 Base image (podman package, consumed by digest): `ghcr.io/woowtech/woow-code-server-amd64:4.139.1-12@sha256:1984a1ad1a491d6b304180b5f2bcf46fb089c846a67042dd75f3969ddfa66333`
 
-Chart `0.1.13` / appVersion `4.139.1` — synced 2026-12-11 05:47 UTC.
+Chart `0.1.16` / appVersion `4.139.1` — synced 2026-12-27 01:54 UTC.
 <!-- END GENERATED -->
 
 ## Where each piece comes from

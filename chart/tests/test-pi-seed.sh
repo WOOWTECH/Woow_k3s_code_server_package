@@ -10,7 +10,12 @@
 #   * languagepacks.json: the image's entries win over the volume's, a pack the
 #     tenant installed keeps its entry;
 #   * a failing image pi-seed fails the init container (set -eu);
-#   * SEED_HOME=0 (persistence.home.enabled=false) touches no HOME state.
+#   * SEED_HOME=0 (persistence.home.enabled=false) touches no HOME state;
+#   * 0.1.15: a maintenance request (WOOW_MAINT_RESETPISTATE) runs maintenance.sh
+#     BEFORE the image's pi-seed (which then seeds a fresh store); without a request
+#     maintenance.sh is never started; its exit status is ignored (a maintenance.sh that
+#     exits non-zero, or is missing, does not fail the init; a hang is not tested here).
+#     (maintenance.sh itself: tests/test-maintenance.sh)
 set -u
 CHART_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"; HELM="${HELM_BINARY:-helm}"
 command -v yq >/dev/null 2>&1 || { echo "SKIP (pi-seed): yq (mikefarah) required"; exit 0; }
@@ -24,7 +29,16 @@ T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 OUT=$($HELM template svc-5eed0001 "$CHART_DIR")
 printf '%s' "$OUT" | yq -N 'select(.kind=="ConfigMap" and .metadata.name=="svc-5eed0001-code-server-settings") | .data["pi-seed.sh"]' >"$T/pi-seed.sh"
 printf '%s' "$OUT" | yq -N 'select(.kind=="ConfigMap" and .metadata.name=="svc-5eed0001-code-server-settings") | .data["settings.json"]' >"$T/settings.json"
+printf '%s' "$OUT" | yq -N 'select(.kind=="ConfigMap" and .metadata.name=="svc-5eed0001-code-server-settings") | .data["maintenance.sh"]' >"$T/maintenance.sh"
 [ -s "$T/pi-seed.sh" ] || { echo "FAIL (pi-seed): no pi-seed.sh in the settings ConfigMap"; exit 1; }
+[ -s "$T/maintenance.sh" ] || { echo "FAIL (pi-seed): no maintenance.sh in the settings ConfigMap"; exit 1; }
+# 0.1.15: stand-ins for maintenance.sh (same settings.json): one that only records that it
+# was started, one that fails.
+mkdir -p "$T/maint-probe" "$T/maint-fail"
+cp "$T/settings.json" "$T/maint-probe/"; cp "$T/settings.json" "$T/maint-fail/"
+printf 'echo started >>"$PI_DATA/../maint-started"\n' >"$T/maint-probe/maintenance.sh"
+printf 'echo broken; exit 7\n' >"$T/maint-fail/maintenance.sh"
+REQ="0123456789abcdef0123456789abcdef.$(date +%s)"
 DEP=$(printf '%s' "$OUT" | yq 'select(.kind=="Deployment")')
 eq "init runs the ConfigMap script" "$(printf '%s' "$DEP" | yq -o=json -I=0 '.spec.template.spec.initContainers[] | select(.name=="pi-seed") | .command')" '["/bin/sh","/seed/pi-seed.sh"]'
 eq "init mounts the settings ConfigMap at /seed" "$(printf '%s' "$DEP" | yq '.spec.template.spec.initContainers[] | select(.name=="pi-seed") | .volumeMounts[] | select(.mountPath=="/seed") | .name')" settings
@@ -136,6 +150,30 @@ for s in $shells; do
   eq "[$s] SEED_HOME=0: rc 0" "$(seed "$s" "$d" SEED_HOME=0)" 0
   eq "[$s] SEED_HOME=0: no home/ on the volume" "$([ -e "$d/vol/home" ] && echo present || echo absent)" absent
 
+  # Existing subdirectories need a merge even on BusyBox. Keep user edits on a second run.
+  d="$T/$s-local"; mk_image "$d/img" "$d/vol"
+  src="$d/img/.local"; dst="$d/vol/home/.local"
+  mkdir -p "$src/share/demo tools" "$dst/share/demo tools" "$dst/bin"
+  mkdir -p "$src/share/linked" "$d/target"
+  echo skip >"$src/share/linked/file"
+  ln -s "$d/target" "$dst/share/linked"
+  echo image-hidden >"$src/share/demo tools/.defaults"
+  echo missing >"$src/bin/new helper"
+  echo tenant >"$dst/bin/helper"
+  printf '%s' existing >"$dst/share/demo tools/user.cfg"
+  chmod 700 "$src/bin/new helper"
+  eq "[$s] merge: rc" "$(seed "$s" "$d")" 0
+  eq "[$s] merge: existing helper retained" "$(cat "$dst/bin/helper")" tenant
+  eq "[$s] merge: new helper added" "$(cat "$dst/bin/new helper" 2>/dev/null)" missing
+  eq "[$s] merge: mode preserved" "$(mode "$dst/bin/new helper" 2>/dev/null)" 700
+  eq "[$s] merge: hidden file in existing folder" "$(cat "$dst/share/demo tools/.defaults" 2>/dev/null)" image-hidden
+  eq "[$s] merge: user file retained" "$(cat "$dst/share/demo tools/user.cfg")" existing
+  eq "[$s] merge: user link retained" "$(readlink "$dst/share/linked")" "$d/target"
+  eq "[$s] merge: user link ignored" "$([ -e "$d/target/file" ] && echo copied || echo absent)" absent
+  echo custom >"$dst/bin/new helper"
+  eq "[$s] merge: second init" "$(seed "$s" "$d")" 0
+  eq "[$s] merge: edited file retained" "$(cat "$dst/bin/new helper")" custom
+
   # F (#1378): pi default model filled into an EXISTING settings.json that has none
   d="$T/$s-pimodel"; mk_image "$d/img" "$d/vol"; mkdir -p "$d/vol"
   printf '{"theme":"dark"}\n' >"$d/vol/settings.json"; chmod 600 "$d/vol/settings.json"
@@ -160,6 +198,40 @@ for s in $shells; do
   printf 'not json\n' >"$d/vol/settings.json"; cp "$d/vol/settings.json" "$d/orig"
   eq "[$s] pi unparsable: rc 0" "$(seed "$s" "$d" PI_DEFAULT_PROVIDER=openrouter PI_DEFAULT_MODEL=m)" 0
   eq "[$s] pi unparsable: untouched" "$(cmp -s "$d/vol/settings.json" "$d/orig" && echo same)" same
+
+  # G (0.1.15): a maintenance request runs BEFORE the image's pi-seed
+  d="$T/$s-maint"; mk_image "$d/img" "$d/vol"; mkdir -p "$d/vol/claude" "$d/vol/ide-user" "$d/vol/home/.ssh"
+  echo old-login >"$d/vol/auth.json"; echo old >"$d/vol/claude/.credentials.json"; echo key >"$d/vol/home/.ssh/id_ed25519"
+  printf '{"editor.fontSize": 20}\n' >"$d/vol/ide-user/settings.json"
+  printf '#!/bin/sh\nif [ -e "$PI_DATA/auth.json" ]; then echo saw-old-state; else echo fresh-store; fi >>"$PI_DATA/../order"\nmkdir -p "$PI_DATA/claude"\n' >"$d/img/pi-seed"
+  eq "[$s] maintenance: rc 0" "$(seed "$s" "$d" WOOW_MAINT_RESETPISTATE="$REQ")" 0
+  eq "[$s] maintenance: ran before the image pi-seed (it saw a reset store)" "$(cat "$d/order" 2>/dev/null)" fresh-store
+  eq "[$s] maintenance: old logins gone" "$([ -e "$d/vol/auth.json" ] || [ -e "$d/vol/claude/.credentials.json" ] || echo gone)" gone
+  eq "[$s] maintenance: done recorded" "$(tail -n 1 "$d/vol/.woow-maintenance/receipts" 2>/dev/null)" "resetPiState $REQ done"
+  eq "[$s] maintenance: logged" "$(grep -cx '\[maintenance\] resetPiState done' "$d/log")" 1
+  eq "[$s] maintenance: ssh key kept" "$(cat "$d/vol/home/.ssh/id_ed25519" 2>/dev/null)" key
+  eq "[$s] maintenance: tenant IDE setting kept, required settings merged" "$(jq -r '[.["editor.fontSize"], .["chat.disableAIFeatures"]] | join(",")' "$d/vol/ide-user/settings.json")" "20,true"
+  eq "[$s] maintenance: HOME skeleton still seeded after the reset" "$(cat "$d/vol/home/.bashrc" 2>/dev/null)" image-bashrc
+  # the next start with the same request: nothing removed again
+  echo new-login >"$d/vol/auth.json"
+  eq "[$s] maintenance again: rc 0" "$(seed "$s" "$d" WOOW_MAINT_RESETPISTATE="$REQ")" 0
+  eq "[$s] maintenance again: the new login stays" "$(cat "$d/vol/auth.json")" new-login
+  # the request taken out of the values (what the platform does on every later deploy): no env at all
+  eq "[$s] request taken out: rc 0" "$(seed "$s" "$d")" 0
+  eq "[$s] request taken out: the login stays" "$(cat "$d/vol/auth.json")" new-login
+  # no request → maintenance.sh is never started
+  d="$T/$s-maint-none"; mk_image "$d/img" "$d/vol"; mkdir -p "$d/vol"
+  eq "[$s] no request: rc 0" "$(seed "$s" "$d" SEED_DIR="$T/maint-probe")" 0
+  eq "[$s] no request: maintenance.sh not started" "$([ -e "$d/maint-started" ] && echo started || echo not-started)" not-started
+  eq "[$s] request: maintenance.sh started once" "$(seed "$s" "$d" SEED_DIR="$T/maint-probe" WOOW_MAINT_RESETPISTATE="$REQ" >/dev/null; cat "$d/maint-started" 2>/dev/null)" started
+  # a maintenance.sh that exits non-zero does not fail the init container (its status is ignored)
+  d="$T/$s-maint-fail"; mk_image "$d/img" "$d/vol"; mkdir -p "$d/vol"
+  eq "[$s] failing maintenance: rc 0" "$(seed "$s" "$d" SEED_DIR="$T/maint-fail" WOOW_MAINT_RESETPISTATE="$REQ")" 0
+  eq "[$s] failing maintenance: logged, image pi-seed still ran" "$(grep -c 'the maintenance step failed (continuing)' "$d/log") $(cat "$d/vol/pi-seed-ran" 2>/dev/null)" "1 ran"
+  # a missing maintenance.sh (a ConfigMap from an older chart) does not fail it either
+  d="$T/$s-maint-missing"; mk_image "$d/img" "$d/vol"; mkdir -p "$d/vol" "$T/maint-missing"; cp "$T/settings.json" "$T/maint-missing/"
+  eq "[$s] missing maintenance.sh: rc 0" "$(seed "$s" "$d" SEED_DIR="$T/maint-missing" WOOW_MAINT_RESETPISTATE="$REQ")" 0
+  eq "[$s] missing maintenance.sh: logged, image pi-seed still ran" "$(grep -c 'the maintenance step failed (continuing)' "$d/log") $(cat "$d/vol/pi-seed-ran" 2>/dev/null)" "1 ran"
 done
 
 # #1378 render: the pi-seed init gets openrouter + the default model iff an
@@ -171,7 +243,7 @@ eq "render: explicit pi.defaultModel wins" "$(pienv --set auth.openrouterApiKey=
 eq "render: openrouterDefaultModel='' disables the switch" "$(pienv --set auth.openrouterApiKey=sk-or --set pi.openrouterDefaultModel=)" "openai-codex  "
 
 if [ "$rc" = 0 ]; then
-  echo "PASS (pi-seed): settings merge (required wins, tenant kept, JSONC left alone), no-clobber HOME seed (incl. the HOME root dotfiles #1452, no self-links, no ~/.cache) without ~/.config/code-server, ~/.ssh 0700, image language packs win, set -eu, SEED_HOME=0, pi default model (#1378: fill-only, render switch)"
+  echo "PASS (pi-seed): settings merge (required wins, tenant kept, JSONC left alone), no-clobber HOME seed (incl. the HOME root dotfiles #1452, no self-links, no ~/.cache) without ~/.config/code-server, ~/.ssh 0700, image language packs win, set -eu, SEED_HOME=0, pi default model (#1378: fill-only, render switch), maintenance request before the image pi-seed (0.1.15: only with a request, its exit status is ignored)"
 else
   echo "FAIL (pi-seed)"
 fi

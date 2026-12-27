@@ -110,7 +110,35 @@ type: application
 #         Requires the paired Paseo/Omnigent connector image.
 # 0.1.10: Codex ACP, persistent CODEX_HOME and shared deployment-local skills/MCP.
 #         Requires the paired three-agent image; do not upgrade only the chart.
-version: 0.1.13
+# 0.1.14: expose only the IDE log level. No image or volume initialization changes.
+# 0.1.15: the PaaS half of the one-shot maintenance actions (the service page「維護」
+#         button「重設 pi 狀態」: the PaaS counterpart of the HA add-on's reset_pi_state
+#         and the Podman/Cockpit reset-pi-state; whether those two work in production
+#         is decided in their own repos). New values maintenance.resetPiState, written
+#         by the platform only: "<32 lowercase hex>.<10-digit epoch s>". A request reaches the
+#         pi-seed init container as env WOOW_MAINT_RESETPISTATE and the pod template as
+#         checksum/maintenance (a new request recreates the pod; so does taking it out
+#         of the values again). files/pi-seed.sh runs files/maintenance.sh (settings
+#         ConfigMap) before the image's pi-seed and before the IDE starts: it
+#         removes everything under /data/pi-agent except home/ (only home/.pi goes),
+#         ide-user/, extensions/, omnigent/, .woow-maintenance/ and lost+found/. Receipts
+#         in /data/pi-agent/.woow-maintenance/receipts (started/done): done = not again
+#         on that volume; older than 24 h or more than 1 h ahead = ignored; interrupted =
+#         finished at the next start; a receipts location that is not a plain file or
+#         directory (symbolic link, FIFO, device) or an unreadable receipts file =
+#         refused, nothing changed; every
+#         failure the script detects is logged and exits 0 (it has no time limit: README
+#         known limits). The receipts live on the volume, so the platform sends a
+#         request in ONE deploy, takes it out afterwards and never re-sends it (a
+#         restored volume would run a re-sent one again within 24 h; README
+#         "平台怎麼用"). No request = nothing rendered: the default render differs
+#         from 0.1.14 only by the version label, the settings ConfigMap (new
+#         maintenance.sh key, guarded hand-off in pi-seed.sh) and checksum/settings, so
+#         the upgrade restarts the pod once (as every version does). Existing services
+#         need a Redeploy to this version before the button can be used. No image change
+#         (the image's /usr/local/bin/pi-seed and /bin/sh as before).
+# 0.1.16 preserves Velero restore markers on resetPiState.
+version: 0.1.16
 appVersion: "4.139.1"
 keywords: [codex, paas, code-server, vscode, ide, pi-agent, claude-code, omnigent, cloud-service]
 maintainers:

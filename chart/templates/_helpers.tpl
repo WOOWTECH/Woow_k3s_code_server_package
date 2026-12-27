@@ -123,3 +123,27 @@ container reports the node's cores, not the limit (QA CS-10).
 
 {{/* #1458: code-server's unix socket behind the cookie proxy. */}}
 {{- define "code-server.socketPath" -}}/run/code-server/code-server.sock{{- end -}}
+
+{{/* Only valid, non-default code-server levels can override its startup arguments. */}}
+{{- define "code-server.logLevel" -}}
+{{- $level := (.Values.codeServer | default dict).logLevel | default "" | toString | trim -}}
+{{- if has $level (list "trace" "debug" "warn" "error") -}}{{ $level }}{{- end -}}
+{{- end -}}
+
+{{/*
+0.1.15 one-shot maintenance requests (values maintenance.*, written by the platform
+only). The value of maintenance.resetPiState as a string; "" when absent or empty
+(an absent map = an older release's values; a map that is not a map is ignored too,
+never a render failure). files/maintenance.sh validates the format; an empty value
+renders nothing anywhere.
+*/}}
+{{- define "code-server.maintenance.resetPiState" -}}
+{{- $m := .Values.maintenance -}}
+{{- if kindIs "map" $m -}}{{- $m.resetPiState | default "" | toString | trim -}}{{- end -}}
+{{- end -}}
+
+{{/* What checksum/maintenance hashes: "<id>=<value>" of every non-empty request;
+     "" = no request = no annotation. */}}
+{{- define "code-server.maintenance.checksumInput" -}}
+{{- with include "code-server.maintenance.resetPiState" . -}}resetPiState={{ . }}{{- end -}}
+{{- end -}}

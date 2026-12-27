@@ -14,6 +14,9 @@ timezone: Asia/Taipei
 
 # ── code-server ───────────────────────────────────────────────────────────────
 codeServer:
+  # Trace, debug, info (native default), warn or error. Store info explicitly
+  # so revision reads and the settings form agree when no override was sent.
+  logLevel: "info"
   port: 8080
   # Merge over the shared securityContext for this container only. The pi-seed
   # init container and cookie proxy keep the shared context. Localhost profiles
@@ -103,6 +106,34 @@ pi:
   # picks anthropic first and sends ANTHROPIC_AUTH_TOKEN (the OpenRouter key set
   # for Claude Code) to Anthropic → 401. "" disables the switch.
   openrouterDefaultModel: "moonshotai/kimi-k2.6"
+
+# ── One-shot maintenance actions (0.1.15; PaaS「維護」buttons) ──────────────────
+# PLATFORM-ONLY: never a tenant setting (not in helm_value_specs). For each button
+# press the platform writes a fresh request "<32 lowercase hex>.<10-digit epoch
+# seconds>" here, in the ONE deploy that press starts, and takes the request OUT of the
+# values again with the next deploy; it never re-sends one (a failed press needs a new
+# press = a new request). Empty (the default) renders nothing at all. A request
+# reaches the pi-seed init container as env WOOW_MAINT_<ID> (never inside a script)
+# and the pod template gains checksum/maintenance, so a new request recreates the pod
+# (and so does taking it out again). It must be a STRING: a non-empty value of another
+# type (number, map, list, true) renders the same way and the script ignores it.
+# files/maintenance.sh runs it BEFORE the image's pi-seed and before the IDE starts,
+# and keeps receipts in /data/pi-agent/.woow-maintenance/receipts on the pi-data
+# volume: done → not again on that volume (rollback, redeploy, restart); older than
+# 24 h or more than 1 h ahead → ignored; interrupted → finished at the next start; a receipts
+# location that is not a plain file or directory (a link, FIFO, device) or a receipts file
+# that cannot be read → refused, nothing changed. Every failure it detects is logged and never becomes a non-zero exit
+# (it has no time limit: README known limits). The receipts live on the volume: a
+# volume restored from an older backup has none, so a request left in the values runs
+# AGAIN within its 24 h. That is why the platform must not re-send one. Logs: pi-seed.
+maintenance:
+  # Reset the agents' state (the counterpart of the HA add-on's reset_pi_state): removes everything
+  # under /data/pi-agent EXCEPT home/ (the tenant's HOME: ~/.ssh, ~/.gitconfig, …;
+  # only home/.pi goes), ide-user/ (IDE settings), extensions/ (installed
+  # extensions), omnigent/ (Omnigent host login), .woow-maintenance/ and lost+found/ —
+  # i.e. the pi, Claude Code and Codex logins, sessions, skills, the shared MCP config
+  # and pi's settings/models. pi-seed then seeds a fresh store (PI_DEFAULT_*).
+  resetPiState: ""
 
 # ── Omnigent host (inside the code-server container) ─────────────────────────
 # Standard block of the shared kit (shared/omnigent-host/chart/values-snippet.yaml).
