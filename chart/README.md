@@ -161,6 +161,9 @@ image 一起上線：舊 image 沒有 stub，host 不會啟動（code-server 本
 `~/.bashrc`、`~/.profile` 等用 `cp -n` 種進去（已有的不覆蓋；image 之後改了這些檔案不會自動更新到既有服務），
 不種 `~/.cache`（emptyDir）與 image 指回 `home/` 的連結（避免自我連結）；HOME 設成 0700。
 
+0.1.14 起，初始化會在 `~/.local` 的既有子目錄中補足映像新增的檔案。使用者修改過的檔案仍保留，
+也會略過使用者建立的符號連結。語言套件清單仍依原本的合併規則更新。
+
 | 位置 | 存在哪 |
 |---|---|
 | `~` 整個（0.1.4） | pi-data PVC 的 `home/`（subPath）；以下各項都在裡面 |
@@ -245,6 +248,12 @@ kit 本身只執行 `OG_BIN=/usr/local/bin/omnigent`。`persistence.home.enabled
 - `tests/test-omnigent-host-kit.sh`：套件副本與 `shared/omnigent-host` 的 sha256 一致、in-container 契約
   （image 啟動模式）、serverUrl 不改 pod template、關閉時不留痕跡、這個 chart 的參數與 values 驗證。
 - `tests/test-container-security-context.sh`：確認個別容器覆寫保留預設防護，且不影響 init、proxy 或 pod 的安全設定。
+- `tests/test-maintenance.sh`（0.1.15）：**實際執行** render 出來的 `maintenance.sh`（sh、bash，設 `OG_TEST_BUSYBOX` 時加
+  busybox；每次執行都套逾時，卡住就是失敗），對假的 pi-data volume 檢查「重設 pi 狀態」的清除／保留清單、收據、只做一次、
+  回復版本、格式錯、非字串的請求值（照 render 出來的值執行，被略過）、過期、時鐘超前、收據寫不進去、**收據位置不是真目錄／一般檔案
+  （符號連結含懸空與指向 `/dev/null`、FIFO、目錄、裝置）或收據檔讀不到（只寫）一律拒絕：只記一行 log、volume 內外都不動、不卡住**、中途被殺補做、
+  刪不掉時只記 log 不中斷、還原過的 volume 會重做（已記載的限制）；以及有／無請求與拿掉請求時的 render 差異。
+  `tests/test-pi-seed.sh` 另外檢查 maintenance 在 image 的 pi-seed 之前、沒有請求時不啟動。
 - 套件本身的行為測試：`shared/omnigent-host/tests/`。
 
 ## 0.1.12：code-server 個別容器安全設定
@@ -258,3 +267,87 @@ pi-seed、cookie proxy 與 pod 的安全設定不受此覆寫影響。
 `codeServer.securityContext`，並以 `nodeSelector` 限定已安裝、載入相符
 profile 的節點。chart 不會安裝主機 policy，也不會自動改用寬鬆設定；
 映像中的 sandbox 相容修正仍需搭配該部署允許的核心與安全政策。
+
+### 0.1.14 記錄等級
+
+`codeServer.logLevel` 控制 IDE 寫入服務日誌的詳細程度。可使用 `trace`、`debug`、`info`、`warn` 或 `error`。
+預設 `info`、舊設定未指定或無效值都沿用 code-server 原始啟動參數。修改等級會重新啟動服務，變更不涉及資料卷或 Pi 初始化。
+
+## 0.1.15：一次性維護動作「重設 pi 狀態」（PaaS 維護按鈕）
+
+這是 HA 外掛 `reset_pi_state`、Podman（Cockpit）`reset-pi-state` 在 PaaS 上的對應版本（那兩邊在正式站現在能不能用，由它們各自的 repo 決定，不是這個 chart 的事）：把 pi、Claude Code、Codex 的登入與狀態清空後重新初始化。
+**平台專用**（不是租戶設定、不在 `helm_value_specs`）：服務頁的「維護」按鈕每按一次，平台產生一個新的請求
+`<32 位小寫 hex>.<10 位 epoch 秒>`（秒數不可 0 開頭）寫進 `maintenance.resetPiState`，照常 helm upgrade。
+
+**chart 這邊**
+
+- 沒有請求（預設，空字串／整個 `maintenance` 缺席／不是 map／`resetPiState` 為 `null`、`false`、`0`、全空白都算）什麼都不 render；
+  有請求時只多兩樣：pi-seed init 的 env `WOOW_MAINT_RESETPISTATE`（請求只經環境變數進去，不內插進任何腳本）與 pod annotation
+  `checksum/maintenance`（`resetPiState=<請求>` 的 sha256）。新請求一定改變 pod template，服務在運行時就是重建 pod；**把請求拿掉也會
+  再改變一次**（annotation 與 env 消失），但不會執行任何東西。init container 仍只有 `pi-seed` 一個。**請求必須以字串送出**：非空的其他型別（數字、`true`、map、list）
+  不算「沒有請求」，一樣 render 成 env＋`checksum/maintenance`（pod 會重建），腳本再把它當格式不符略過（見已知限制 3）；render 本身不會失敗。
+- `files/pi-seed.sh` 在有請求時先執行 `files/maintenance.sh`（settings ConfigMap 的新鍵），**在 image 的 pi-seed 之前、
+  IDE 啟動之前**，所以不會和執行中的 pi／Claude Code／Codex 搶檔案；接著 pi-seed 照常種一份新的狀態目錄
+  （`PI_DEFAULT_PROVIDER`／`PI_DEFAULT_MODEL`）並合併 IDE 必要設定。沒有請求時根本不啟動 `maintenance.sh`。
+- **清除**：`/data/pi-agent` 底下**直接的全部項目**（`auth.json`、`settings.json`、`models*.json`、`.woow-pi-store`、
+  `claude/`、`codex/`、`sessions/`、`skills/`、`shared/`（共用 MCP `shared/mcp.json`）、`connectors/`、其他代理狀態…）
+  以及 `home/.pi`（skills 連結、pi-acp 對話對照）。符號連結只刪連結本身、不跟過去。
+- **保留**：`home/` 其餘（租戶整個 HOME：`~/.ssh`、`~/.gitconfig`、`~/.local`、`~/.bash_history`…）、`ide-user/`（IDE 設定）、
+  `extensions/`（自裝擴充套件）、`omnigent/`（Omnigent 主機登入，避免 Omnigent 上多一台重複機器）、`.woow-maintenance/`（收據）、
+  檔案系統的 `lost+found/`、自 0.1.16 起保留資料卷根目錄的 `.velero/` 還原標記目錄（非符號連結）。其中 `home/`、`ide-user/`、`extensions/` 同時是容器 subPath 掛載的來源，不能被刪
+  （`tests/test-render-contract.sh` 會比對：之後新增任何 pi-data subPath 掛載，都要先決定重設要不要保留它）。
+  工作區 PVC 完全不碰。PaaS 的 pi-data 同一顆 PVC 也放著 HOME、IDE 設定與擴充套件，所以不能照抄 HA 的 `rm -rf /data/pi-agent`。
+- **同一顆 volume 上只做一次**：收據 `/data/pi-agent/.woow-maintenance/receipts`（目錄 0700，每步一行 `<id> <請求> started|done|failed`，不刪舊行）。
+  已有 `done` 或 `failed` → 不再做（回復版本、重新部署、一般重啟、之後改別的設定都不會重做；volume 還原後收據不見則見已知限制 4）；超過 24 小時或超前本機時鐘 1 小時以上 → 略過；
+  格式不是上面那樣（含任何注入字元）→ 略過；寫不進收據 → 不做（寧可沒做，不要做了卻沒有紀錄）；只有 `started`
+  （init 中途被殺）→ 下次開機補做（IDE 在 init 完成前不會啟動）；部分清除失敗會記 `failed`，保留日誌，不自動重試。
+- **收據位置只認自己建的**（讀寫任何收據之前先檢查）：`.woow-maintenance/` 不存在或是真的目錄（不是符號連結），而且 `receipts`
+  不存在或是讀得到的一般檔案（不是符號連結、FIFO、裝置、目錄，也不是被改成只寫的檔案），才會往下做；否則這個請求只記**一行** log
+  （`not run: … is a symbolic link｜is not a directory｜is not a regular file｜cannot be read (refused; nothing was changed)`）、
+  什麼都不動（volume 內外都不動）、`exit 0`：不會透過連結把收據（與 `chmod 700`）寫到 volume 外面、不會卡在 FIFO 上、
+  不會因為收據留不下來（指向 `/dev/null`）或讀不到（`done` 那行看不見）而每次開機重跑。租戶把那個項目移走（或改回可讀）後再按一次按鈕（新請求）即可。這不是權限邊界（init 與 IDE 是同一個使用者、
+  租戶擁有整個 volume 根目錄），只是不讓怪異的目錄結構變成卡住、重跑或寫到 volume 外面。
+- **結束碼與時間**：維護步驟自己偵測到的失敗（刪不掉、收據寫不進、請求格式不符／過期／超前、收據位置被拒、時鐘讀不到、沒有 volume）
+  一律只記一行 log 並 `exit 0`，`files/pi-seed.sh` 也不看它的結束碼，所以它不會因為結束碼讓 init 失敗；但它**沒有時間上限**
+  （見已知限制 2），被外力殺掉（OOM、節點消失）時看不到任何結尾，只留 `started`、下次開機補做。
+- **結果**在服務頁「日誌」選 `pi-seed` 容器：`[maintenance] resetPiState: <前 8 碼>...<epoch> started`、
+  `removed: …`、`kept: …`、`[maintenance] resetPiState done`（略過時是原因，例如 `older than 24 h`、`already done`；拒絕時是
+  `not run: … (refused; nothing was changed)`、寫不進收據時是 `cannot write the receipt …`）。**按完按鈕請看這個日誌**：平台的
+  helm upgrade 成功不代表重設有執行（見已知限制 1）。
+
+**平台怎麼用（平台那邊的規則，chart 這邊的行為決定了它們）**
+
+1. **請求只在按鈕啟動的那一次部署送出**；其他每一次部署（儲存設定、從錯誤狀態重新送出、Redeploy、chart 升版、改方案、建立與其重試、
+   VPN 配對…）都不帶（不帶 `maintenance`，或 `maintenance.resetPiState: ""`），只有重設帳密與回復版本例外（沿用叢集現值，見 2）。
+   收據存在 pi-data volume 上：用比請求更舊的備份還原 volume 後收據不見，**同一個請求若還留在 values，24 小時內會再執行一次**
+   （`tests/test-maintenance.sh` 守著這個行為）；執行失敗的請求隨別的設定儲存再次送出也一樣。chart 分不出第一次送還是重送，
+   所以不能把請求存在平台資料庫裡「每次部署都帶同一個值」。
+2. 拿掉請求的那次部署 pod 會再重建一次（見上）。**重設帳密**（`helm upgrade --atomic --timeout 15s`）與**回復版本**不可以
+   讓 pod template 改變：這兩條路徑沿用叢集現值的 `maintenance`，不要在那次新增或拿掉請求。
+3. **平台絕不重送請求**：請求只在按鈕啟動的那一次部署送出，之後任何路徑（重試、Redeploy、重新送出、佈建重試…）都不再帶它；
+   按鈕那一次部署失敗，就要**再按一次**，那是一個**新的**請求（新的 hex、新的 24 小時）。只有同一次按下之內、同一個 helm 呼叫的
+   重跑（例如同一個 helm 呼叫失敗後立刻原樣重跑）可以帶同一個值。收據擋得住已完成的同一個請求（日誌 `already done`），擋不住 volume
+   還原後的重放（見 1）；請求要在 24 小時內被 pod 看到，否則被略過。
+4. 已有的服務要先 Redeploy 到 0.1.15 才有這個功能；平台以範本 `since_chart` 擋舊版（舊 chart 會直接忽略 `maintenance`，
+   upgrade 成功但什麼都沒做）。平台必須以**字串**送出請求（見已知限制 3）。
+
+**已知限制**
+
+1. **volume 100% 滿時，按了也不會重設，而平台看起來是成功的**：收據寫不進去，重設就拒絕（`pi-seed` 日誌：`cannot write the receipt …
+   (nothing was changed)`，什麼都沒動），但平台那次 helm upgrade 照樣成功、按鈕看起來成功，唯一的痕跡只在 `pi-seed` 日誌。
+   按完請看日誌；volume 滿了要先在 IDE 終端機自己釋出一些空間再按一次。這是「寧可沒做，不要做了卻沒有紀錄」的取捨。
+2. **volume 根目錄有幾萬個頂層項目時會跑上好幾分鐘**：步驟沒有時間上限，而 IDE 要等 init 結束才會啟動。在共用工作站上實測
+   5,000 個頂層項目：dash 約 7.5–9.3 秒、bash 約 20 秒、busybox sh 約 5 秒；50,003 個（dash）約 234 秒（單一 `removed:` 日誌行也長到
+   約 1.6 MB）。實際時間取決於映像的 `/bin/sh` 與磁碟；正常的 volume 根目錄只有約 15 個項目。
+3. **非空的怪值不算「沒有請求」**：`resetPiState` 是數字、map、list、`true` 時，chart 仍照常 render env＋`checksum/maintenance`
+   （pod 會重建），腳本在日誌記 `ignored: not a platform request` 後什麼都不做；render 不會失敗（map 在 Helm 3.19 另外印一行 coalesce 警告）。
+   請求一律要以**字串**送出：values 檔裡沒加引號、全由數字組成的 `<hex>.<epoch>` 會被 YAML 當成浮點數，render 成科學記號
+   （例如 `1.2345678901234567e+31`）而被略過；隨機 hex 剛好全是數字的機率約 3e-7，平台送 JSON 字串就不會發生。
+4. **收據在 volume 上**：用比請求更舊的備份還原後，24 小時內同一個請求會再跑一次（設計上的限制，靠平台規則 1、3 避免）。
+5. **時鐘**：24 小時與「未來 1 小時」都以節點時鐘判斷；偏差過大時請求被略過（日誌有原因）。
+6. **請求格式只在 pod 內檢查**：格式錯誤的值 helm upgrade 照樣成功、pod 照樣重建，只在 `pi-seed` 日誌寫 `ignored`。
+7. **刪不掉的路徑**（例如 root 擁有的殘留檔，init 不是 root）只記 log、收據及日誌標 `failed`，不會自動重試（避免每次開機都清一次）。
+
+**升級影響**：預設 render 與 0.1.14 只差 `helm.sh/chart` 版本標籤、settings ConfigMap（多一個 `maintenance.sh` 鍵、`pi-seed.sh` 多
+有請求才呼叫的 3 行）與由此變動的 `checksum/settings`。沒有新的 flag、env、annotation。升到 0.1.15 會重啟 pod 一次（任何版本升級
+本來就會：pod template 帶 `helm.sh/chart`），沒有請求時不執行任何維護動作；映像不用換（用 image 的 `/usr/local/bin/pi-seed` 與 `/bin/sh`）。

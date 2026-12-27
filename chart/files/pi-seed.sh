@@ -4,6 +4,11 @@
 # chart tests EXECUTE it against fake image/volume directories
 # (tests/test-pi-seed.sh) instead of grepping strings.
 #
+# 0. (0.1.15) A one-shot maintenance request from the platform (values maintenance.*,
+#    env WOOW_MAINT_*; e.g. reset pi state): files/maintenance.sh, BEFORE the image's
+#    pi-seed so a reset store is seeded fresh. A request runs once per pi volume
+#    (receipts on that volume); its exit status is ignored here and it has no time
+#    limit. Without a request it is not even started.
 # 1. pi + Claude Code state store: the image's idempotent pi-seed (cp -an of the
 #    image skeleton; also creates claude/ on volumes from older images).
 # 2. IDE user settings: the chart's required keys win, the tenant's other keys stay.
@@ -24,6 +29,9 @@ IMAGE_HOME=${IMAGE_HOME:-/home/coder}
 PI_SEED_BIN=${PI_SEED_BIN:-/usr/local/bin/pi-seed}
 SEED_HOME=${SEED_HOME:-0}
 
+if [ -n "${WOOW_MAINT_RESETPISTATE:-}" ]; then
+  PI_DATA=$PI_DATA /bin/sh "$SEED_DIR/maintenance.sh" || echo "pi-seed: the maintenance step failed (continuing)"
+fi
 "$PI_SEED_BIN"
 chmod 700 "$PI_DATA/claude" 2>/dev/null || true
 mkdir -p "$IDE_DIR" "$EXT_DIR"
@@ -62,7 +70,23 @@ if [ "$SEED_HOME" = 1 ]; then
   # the password login off): the image's stale config.yaml is not seeded.
   (cd "$IMAGE_HOME/.config" && find . -mindepth 1 -maxdepth 1 ! -name code-server -exec cp -an {} "$H/.config/" \;) \
     || echo "pi-seed: could not seed ~/.config (continuing)"
-  cp -an "$IMAGE_HOME/.local/." "$H/.local/" || echo "pi-seed: could not seed ~/.local (continuing)"
+  # BusyBox cp -an skips the entire source tree when the destination exists.
+  # Merge existing directories and copy only missing entries. Keep tenant choices.
+  seed_local() (
+    [ ! -L "$2" ] || return 0
+    for entry in "$1"/.[!.]* "$1"/..?* "$1"/*; do
+      { [ -e "$entry" ] || [ -L "$entry" ]; } || continue
+      dest=$2/${entry##*/}
+      [ ! -L "$dest" ] || continue
+      if [ ! -e "$dest" ]; then
+        cp -an "$entry" "$dest" || return 1
+      elif [ -d "$dest" ] && [ -d "$entry" ] && [ ! -L "$entry" ]; then
+        seed_local "$entry" "$dest" || return 1
+      fi
+    done
+    return 0
+  )
+  seed_local "$IMAGE_HOME/.local" "$H/.local" || echo "pi-seed: could not seed ~/.local (continuing)"
   # #1452: the rest of the image's HOME root (~/.bashrc, ~/.profile, ~/.bash_logout,
   # whatever a newer image adds), no-clobber. Not: the directories handled here
   # (.config .local .ssh), ~/.cache (an emptyDir), and the image's links INTO this

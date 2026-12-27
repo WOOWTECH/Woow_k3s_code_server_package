@@ -116,6 +116,10 @@ data:
   # pi-seed init container script (files/pi-seed.sh; tests/test-pi-seed.sh runs it).
   pi-seed.sh: |
 {{ .Files.Get "files/pi-seed.sh" | indent 4 }}
+  # 0.1.15 one-shot maintenance requests (values maintenance.*), started by pi-seed.sh
+  # only while a request is set (files/maintenance.sh; tests/test-maintenance.sh runs it).
+  maintenance.sh: |
+{{ .Files.Get "files/maintenance.sh" | indent 4 }}
   # System gitconfig (mounted at /etc/gitconfig, replacing the image's). The
   # credential helper answers only for git.tokenHosts and only when GIT_TOKEN is
   # set (auth.gitToken); otherwise it prints nothing and git falls through to its

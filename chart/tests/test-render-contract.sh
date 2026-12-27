@@ -130,6 +130,30 @@ done
 # (pi-seed behaviour — no-clobber seed, ~/.ssh 0700, language packs — is EXECUTED by tests/test-pi-seed.sh)
 printf '%s' "$SEED" | grep -qE 'cp -a[^n]|cp -r|cp -f|rm -r' && fail "pi-seed must never overwrite or delete tenant HOME files"
 [ "$(printf '%s\n' "$SEED" | grep -E '(^|[;&|[:space:]])rm ' | sed 's/^ *//')" = 'rm -f "$tmp"' ] || fail "pi-seed may only remove its own temp file"
+# 0.1.15 one-shot maintenance (values maintenance.*; EXECUTED by tests/test-maintenance.sh):
+# files/maintenance.sh ships verbatim, removes only through remove(), and remove() only
+# gets the entries directly under $PI_DATA (minus the keep list) and $PI_DATA/home/.pi.
+MSH="$(printf '%s' "$OUT" | yq -N 'select(.kind=="ConfigMap" and .metadata.name=="svc-aaaa1111-code-server-settings") | .data["maintenance.sh"]')"
+[ "$(printf '%s\n' "$MSH")" = "$(cat "$CHART_DIR/files/maintenance.sh")" ] || fail "the settings ConfigMap must carry files/maintenance.sh verbatim (tests/test-maintenance.sh executes it)"
+MCODE="$(printf '%s\n' "$MSH" | grep -v '^[[:space:]]*#')"
+[ "$(printf '%s\n' "$MCODE" | grep -E '(^|[;&|[:space:]])rm ' | sed 's/^ *//')" = 'rm -rf -- "$1" 2>/dev/null && return 0
+rm -rf -- "$1" && return 0' ] || fail "maintenance.sh may remove only inside remove()"
+[ "$(printf '%s\n' "$MCODE" | grep -oE '(^|[[:space:]])remove "[^"]*"' | sed 's/^ *//' | sort -u | tr '\n' ' ')" = 'remove "$PI_DATA/home/.pi" remove "$rp_p" ' ] || fail "remove() may only get entries of \$PI_DATA and \$PI_DATA/home/.pi"
+printf '%s\n' "$MCODE" | grep -qF 'for rp_p in "$PI_DATA"/* "$PI_DATA"/.[!.]* "$PI_DATA"/..?*; do' || fail "reset pi state must walk only the entries directly under \$PI_DATA"
+printf '%s\n' "$MCODE" | grep -qF 'home | ide-user | extensions | omnigent | .woow-maintenance | lost+found) continue ;;' || fail "reset pi state must keep home/, ide-user/, extensions/, omnigent/, .woow-maintenance/, lost+found/"
+printf '%s\n' "$SEED" | grep -qF 'if [ -n "${WOOW_MAINT_RESETPISTATE:-}" ]; then' || fail "pi-seed must start maintenance.sh only while a request is set"
+[ "$(printf '%s\n' "$SEED" | grep -c 'maintenance.sh"')" = 1 ] || fail "pi-seed must start maintenance.sh exactly once"
+[ "$(printf '%s\n' "$SEED" | grep -n 'maintenance.sh"' | cut -d: -f1)" -lt "$(printf '%s\n' "$SEED" | grep -n '^"$PI_SEED_BIN"' | cut -d: -f1)" ] || fail "pi-seed must run maintenance.sh BEFORE the image's pi-seed"
+# every part of the pi-data volume that a container mounts on its own (a subPath) must be in
+# the keep list: removing the source of a live subPath mount would break that mount.
+KEEP="$(printf '%s\n' "$MCODE" | grep -F 'lost+found) continue' | sed -E 's/\).*//; s/[[:space:]]//g' | tr '|' '\n' | sort | tr '\n' ' ')"
+SUBS="$(printf '%s' "$DEP" | yq -N '.spec.template.spec | (.initContainers + .containers)[] | .volumeMounts[]? | select(.name=="pi-data") | .subPath // ""' | sed 's#/.*##' | grep -v '^$' | sort -u | tr '\n' ' ')"
+[ "$SUBS" = "extensions home ide-user " ] || fail "the pi-data subPath mounts changed ('$SUBS'): decide for each new one whether the reset keeps it (files/maintenance.sh keep list) and update this test"
+for sp in $SUBS; do case " $KEEP " in *" $sp "*) ;; *) fail "pi-data subPath $sp is mounted but not in the reset keep list ($KEEP)" ;; esac; done
+[ "$($HELM template t "$CHART_DIR" --set persistence.home.enabled=false | yq 'select(.kind=="Deployment")' | yq '.spec.template.spec | (.initContainers + .containers)[] | .volumeMounts[]? | select(.name=="pi-data") | .subPath // ""' | sed 's#/.*##' | grep -v '^$' | sort -u | tr '\n' ' ')" = "extensions ide-user " ] || fail "without HOME persistence only ide-user and extensions are pi-data subPaths (home/ stays in the keep list for volumes that have it)"
+# no request by default; the platform's request is never a chart default
+[ "$(yq '.maintenance.resetPiState' "$CHART_DIR/values.yaml")" = "" ] || fail "maintenance.resetPiState must default to empty"
+[ "$(printf '%s' "$DEP" | yq '.spec.template.metadata.annotations | has("checksum/maintenance")')" = "false" ] || fail "no checksum/maintenance without a request"
 OFF="$($HELM template t "$CHART_DIR" --set persistence.home.enabled=false | yq 'select(.kind=="Deployment")')"
 printf '%s' "$OFF" | yq '.spec.template.spec.containers[0].volumeMounts[].subPath' | grep -q '^home/' && fail "persistence.home.enabled=false must not mount HOME from the volume"
 printf '%s' "$OFF" | yq '.spec.template.spec.containers[0].env[].name' | grep -qxE 'GIT_CONFIG_GLOBAL|HISTFILE' && fail "persistence.home.enabled=false must not set GIT_CONFIG_GLOBAL/HISTFILE"
@@ -191,7 +215,20 @@ B="$($HELM template svc-bbbb2222 "$CHART_DIR" -n X | yq -N '.kind + "/" + .metad
 # 0.1.8 (#1637): the startupProbe has a real timeout (default 1 s restarted slow-but-fine starts)
 [ "$(printf '%s' "$C" | yq '.startupProbe.timeoutSeconds')" = "5" ] || fail "startupProbe.timeoutSeconds must be 5"
 [ "$($HELM template t "$CHART_DIR" --set cookieProxy.enabled=false | yq 'select(.kind=="Deployment") | .spec.template.spec.containers[0].startupProbe.timeoutSeconds')" = "5" ] || fail "startupProbe.timeoutSeconds must be 5 without the cookie proxy too"
-echo "PASS (render-contract): code-server behind the cookie proxy (HttpOnly+Secure, unix socket; #1458) with its own password and the image ENTRYPOINT, whole HOME on the pi volume (#1452), ephemeral-storage everywhere (#1434), PASSWORD←Secret (pin/existing/lookup), password login not overridable (read-only CODE_SERVER_CONFIG auth: password + --auth password), reset keeps the pod template, optional keys + restart checksum + OpenRouter route, pi+claude wiring, full-plan resources, HOME on the pi volume + size-limited cache, claude.ai connectors off, quotepath/lfs gitconfig, build jobs = CPU limit, trusted-origin host, internet-only egress, non-root, RWO+Recreate, limits, collision-free names."
+# The IDE alone receives a log override. The default preserves the original pod.
+[ "$(yq '.codeServer.logLevel' "$CHART_DIR/values.yaml")" = info ] || fail "revision default must be info"
+for level in trace debug warn error info "" invalid; do
+  rendered="$($HELM template svc-aaaa1111 "$CHART_DIR" --set-string "codeServer.logLevel=$level")"
+  log_args="$(printf '%s' "$rendered" | yq -N 'select(.kind=="Deployment") | .spec.template.spec.containers[] | select(.name=="code-server") | .args[]')"
+  case "$level" in
+    trace|debug|warn|error)
+      [ "$(printf '%s\n' "$log_args" | grep -A1 -x -- '--log' | tail -1)" = "$level" ] || fail "missing log level $level"
+      ;;
+    *) if printf '%s\n' "$log_args" | grep -qx -- '--log'; then fail "unexpected log flag for $level"; fi ;;
+  esac
+done
+
+echo "PASS (render-contract): code-server behind the cookie proxy (HttpOnly+Secure, unix socket; #1458) with its own password and the image ENTRYPOINT, whole HOME on the pi volume (#1452), ephemeral-storage everywhere (#1434), PASSWORD←Secret (pin/existing/lookup), password login not overridable (read-only CODE_SERVER_CONFIG auth: password + --auth password), reset keeps the pod template, optional keys + restart checksum + OpenRouter route, pi+claude wiring, full-plan resources, HOME on the pi volume + size-limited cache, claude.ai connectors off, quotepath/lfs gitconfig, build jobs = CPU limit, trusted-origin host, maintenance.sh verbatim, removing only under the pi volume and keeping every pi-data subPath (0.1.15), internet-only egress, non-root, RWO+Recreate, limits, collision-free names."
 
 [ "$(env_of CODEX_HOME .value)" = "/data/pi-agent/codex" ] || fail "Codex state must persist on the pi-data volume"
 [ "$(printf '%s' "$SET" | yq -p json '.["acp.agents"].codex.command')" = "codex-code" ] || fail "Codex ACP wrapper missing"

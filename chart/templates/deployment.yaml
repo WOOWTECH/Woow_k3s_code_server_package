@@ -49,6 +49,13 @@ spec:
         # changing the URL never restarts the pod.
         checksum/omnigent-host: {{ include "woow.omnigentHost.checksum" (dict "root" . "name" $kitCM) }}
         {{- end }}
+        {{- with include "code-server.maintenance.checksumInput" . }}
+        # 0.1.15: a new maintenance request (platform「維護」button) changes the pod
+        # template, so a running service gets a new pod whose pi-seed init container runs
+        # it before the IDE starts; taking it out of the values again changes the template
+        # once more. Rendered only while a request is set.
+        checksum/maintenance: {{ . | sha256sum }}
+        {{- end }}
         {{- with .Values.podAnnotations }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
@@ -97,6 +104,14 @@ spec:
               value: {{ $piModel | quote }}
             - name: SEED_HOME
               value: {{ ternary "1" "0" (eq $home "true") | quote }}
+            {{- with include "code-server.maintenance.resetPiState" . }}
+            # 0.1.15: one-shot "reset pi state" request (values maintenance.resetPiState,
+            # written by the platform). files/pi-seed.sh hands it to files/maintenance.sh
+            # BEFORE the image's pi-seed; receipts on the pi-data volume keep it from running
+            # twice on the same volume.
+            - name: WOOW_MAINT_RESETPISTATE
+              value: {{ . | quote }}
+            {{- end }}
           {{- with .Values.securityContext }}
           securityContext:
             {{- toYaml . | nindent 12 }}
@@ -152,6 +167,10 @@ spec:
             # start when the file is missing, so flag and projection share one condition.
             - --i18n
             - /etc/code-server/i18n.json
+            {{- end }}
+            {{- with include "code-server.logLevel" . }}
+            - --log
+            - {{ . | quote }}
             {{- end }}
             {{- if .Values.cookieProxy.enabled }}
             # #1458: behind the cookie proxy — a unix socket instead of the image's
